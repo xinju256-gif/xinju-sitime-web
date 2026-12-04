@@ -13,6 +13,29 @@ from news_sync import ROOT, canonical, load_content
 from static_pages import generate_pages
 
 
+NEWS_UPLOADS = 'assets/uploads'
+NEWS_UPLOAD_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.webp', '.gif'}
+
+
+def reviewed_upload(value, file):
+    if not value:
+        return ''
+    prefix = f'/{NEWS_UPLOADS}/'
+    if not isinstance(value, str) or not value.startswith(prefix):
+        raise ValueError(f'{file.name}: invalid uploaded image path')
+    filename = value.removeprefix(prefix)
+    upload_dir = ROOT / NEWS_UPLOADS
+    image = upload_dir / filename
+    if (not filename or any(char in filename for char in '/\\?#%')
+            or any(ord(char) < 32 for char in filename)
+            or image.suffix.lower() not in NEWS_UPLOAD_EXTENSIONS
+            or image.resolve() != image.absolute()
+            or not image.is_file()):
+        raise ValueError(f'{file.name}: invalid or missing uploaded image')
+    # Site renderers expect a relative URL, including for filenames with spaces.
+    return f'{NEWS_UPLOADS}/{urllib.parse.quote(filename)}'
+
+
 def reviewed_content(strict=False):
     data = load_content()
     sources = {canonical(n['source']) for n in data['news']}
@@ -36,24 +59,26 @@ def reviewed_content(strict=False):
             raise ValueError(f'{file.name}: duplicate or missing ID')
         for key in ('title', 'summary'):
             for lang in ('zh', 'en'):
-                text = n.get(key, {}).get(lang, '').strip()
+                text = ((n.get(key) or {}).get(lang) or '').strip()
                 if not text or len(text) > (220 if key == 'title' else 1000):
                     raise ValueError(f'{file.name}: complete a concise {key}.{lang}')
-        if not n.get('reviewedBy', '').strip():
+        if not (n.get('reviewedBy') or '').strip():
             raise ValueError(f'{file.name}: reviewedBy is required')
         if n.get('type') not in ('blog', 'release'):
             raise ValueError(f'{file.name}: invalid news type')
         date = dt.date.fromisoformat(n['date'])
         if date > dt.datetime.now(dt.timezone.utc).date():
             raise ValueError(f'{file.name}: future date')
-        image = n.get('imageSource', '')
+        image = n.get('imageSource') or ''
         if image and not image.startswith('https://www.sitime.com/sites/default/files/'):
             raise ValueError(f'{file.name}: unexpected image source')
         products = {p['model'] for p in load_content(ROOT / 'catalog-data.js')['products']}
-        if not set(n.get('models', [])).issubset(products):
+        models = n.get('models') or []
+        if not set(models).issubset(products):
             raise ValueError(f'{file.name}: unknown related product')
+        upload = reviewed_upload(n.get('image'), file)
         approved.append({**{k: n[k] for k in ('id', 'type', 'source', 'date', 'title', 'summary')},
-                         'year': str(date.year), 'models': n.get('models', []), 'imageSource': image, 'image': image})
+                         'year': str(date.year), 'models': models, 'imageSource': image, 'image': upload or image})
         sources.add(url)
         ids.add(n['id'])
     data['news'] += approved
@@ -73,11 +98,18 @@ def build(strict=False):
         shutil.copy2(ROOT / name, target / name)
     forms_enabled = os.environ.get('NETLIFY') == 'true' or os.environ.get('SIMACITY_ENABLE_NETLIFY_FORMS') == '1'
     (target / 'inquiry-config.js').write_text('window.SIMACITY_INQUIRY = ' + json.dumps({'enabled': forms_enabled}) + ';\n')
+    shutil.copytree(ROOT / 'admin', target / 'admin')
     if (ROOT / 'assets').exists():
-        shutil.copytree(ROOT / 'assets', target / 'assets')
+        shutil.copytree(ROOT / 'assets', target / 'assets',
+                        ignore=lambda directory, _: ['uploads'] if Path(directory) == ROOT / 'assets' else [])
     # Newly approved news must not introduce a manufacturer image dependency.
     for item in data['news']:
         url = item.get('image') or ''
+        if url.startswith(f'{NEWS_UPLOADS}/'):
+            path = urllib.parse.unquote(url)
+            (target / NEWS_UPLOADS).mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / path, target / path)
+            continue
         if not url.startswith('https://'):
             continue
         local = 'assets/site-images/news-' + hashlib.sha256(url.encode()).hexdigest()[:20]

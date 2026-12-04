@@ -55,6 +55,26 @@ class ReviewTests(unittest.TestCase):
         self.write()
         self.assertEqual(build_site.reviewed_content(strict=True)['news'], [])
 
+    def test_approved_upload_takes_precedence_and_uses_a_site_url(self):
+        upload_dir = self.root / 'assets/uploads'
+        upload_dir.mkdir(parents=True)
+        (upload_dir / '封面 新闻.png').touch()
+        self.item['image'] = '/assets/uploads/封面 新闻.png'
+        self.item['imageSource'] = 'https://www.sitime.com/sites/default/files/original.png'
+        self.write()
+        news = build_site.reviewed_content(strict=True)['news'][0]
+        self.assertEqual(news['image'], 'assets/uploads/%E5%B0%81%E9%9D%A2%20%E6%96%B0%E9%97%BB.png')
+        self.assertEqual(news['imageSource'], self.item['imageSource'])
+
+    def test_invalid_or_missing_upload_blocks_approval(self):
+        for image in ('/assets/uploads/../private.png', '/assets/uploads/missing.png',
+                      'https://example.com/upload.png', '/assets/uploads/cover.svg'):
+            with self.subTest(image=image):
+                self.item['image'] = image
+                self.write()
+                with self.assertRaisesRegex(ValueError, 'uploaded image'):
+                    build_site.reviewed_content(strict=True)
+
     def test_missing_translation_or_reviewer_blocked(self):
         for field in ['zh', 'en']:
             with self.subTest(lang=field):
