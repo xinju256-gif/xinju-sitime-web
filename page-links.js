@@ -1,5 +1,5 @@
 window.detailPageHref = (kind, id, lang = window.siteI18n.language) => {
-  const folders = { product: 'products', solution: 'solutions', industry: 'industries', news: 'news', download: 'downloads' };
+  const folders = { product: 'products', solution: 'solutions', industry: 'industries', news: 'news', download: 'downloads', article: 'articles' };
   return (window.SITE_ORIGIN || '') + (lang === 'en' ? '/en' : '') + '/' + folders[kind] + '/' + (id ? encodeURIComponent(String(id).toLowerCase()) + '/' : '');
 };
 (() => {

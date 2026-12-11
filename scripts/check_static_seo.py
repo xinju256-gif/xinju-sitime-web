@@ -32,6 +32,8 @@ for url in urls:
   if v.startswith(('mailto:','tel:','data:','#')):continue
   parts=urllib.parse.urlsplit(v)
   if parts.netloc:
+   if t=='a' and d.get('rel')=='external' and v=='https://www.simacity.com/':
+    continue
    assert d.get('rel') in ['alternate','canonical'],(path,v)
    assert parts.netloc==urllib.parse.urlsplit(url).netloc
   else:

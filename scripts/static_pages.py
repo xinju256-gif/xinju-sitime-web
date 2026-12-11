@@ -9,6 +9,7 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 
 from news_sync import ROOT, load_content
+from technical_articles import build_technical_articles
 from title_style import clean_title_text, clean_heading_markup
 
 GROUPS = {'product': 'products', 'solution': 'solutions', 'industry': 'industries', 'news': 'news', 'download': 'downloads'}
@@ -156,7 +157,7 @@ class StaticPages:
         return f'''<footer class="detail-footer"><div><strong>SIMACITY / 芯聚电子</strong><p>{tr(('SiTime 精密计时产品选型与咨询','SiTime precision timing selection and inquiries'),lang)}</p></div><div><a href="tel:+862162271972">021-62271972</a><a href="mailto:sales@simacity.com.cn">sales@simacity.com.cn</a><a href="/#contact">{tr(('联系芯聚电子','Contact SIMACITY'),lang)}</a></div><p>{tr(('上海芯聚电子 · SiTime中国官方代理商','SIMACITY · SiTime Authorized Distributor in China'),lang)}</p></footer>
 <dialog id="detail-search-dialog"><button class="dialog-close" type="button" aria-label="{tr(('关闭搜索','Close search'),lang)}">×</button><h2>{tr(('搜索本站资料','Search this site'),lang)}</h2><label for="detail-search">{tr(('型号、应用或新闻关键词','Model, application or news keyword'),lang)}</label><input id="detail-search" type="search" autocomplete="off"><div id="detail-search-results" aria-live="polite"></div></dialog>'''
 
-    def write(self, path, title, description, body, lang, alternate, crumbs, entity):
+    def write(self, path, title, description, body, lang, alternate, crumbs, entity, *, stylesheet=None):
         canonical = self.origin + path
         zh_path = alternate if lang == 'en' else path
         en_path = path if lang == 'en' else alternate
@@ -172,6 +173,8 @@ class StaticPages:
 <meta property="og:title" content="{safe(full_title)}"><meta property="og:description" content="{safe(description)}"><meta property="og:url" content="{canonical}"><meta property="og:type" content="{'article' if entity['@type'] in ['TechArticle','NewsArticle','BlogPosting'] else 'website'}">
 <link rel="stylesheet" href="/styles.css"><script type="application/ld+json">{json_script({'@context':'https://schema.org','@graph':graph})}</script>
 <script defer src="/detail-search-data.js"></script><script defer src="/detail-pages.js"></script></head><body class="standalone-page">'''
+        if stylesheet:
+            head = head.replace('</head>', f'<link rel="stylesheet" href="{safe(stylesheet)}"></head>')
         breadcrumb_html = '<nav class="detail-breadcrumbs" aria-label="' + tr(('面包屑', 'Breadcrumb'), lang) + '">' + '<span aria-hidden="true"> / </span>'.join(self.link(url, label) for label, url in crumbs) + '</nav>'
         html = clean_heading_markup(head + self.header(lang, alternate) + '<main id="main" class="detail-main">' + breadcrumb_html + body + '</main>' + self.footer(lang) + '</body></html>')
         destination = self.target / path.lstrip('/') / 'index.html'
@@ -436,8 +439,13 @@ class StaticPages:
             for item in items:
                 self.search.append({'zh': self.title(kind, item, 'zh'), 'en': self.title(kind, item, 'en'), 'terms': self.search_terms(kind, item), 'zhUrl': route(kind, item.get('model', item.get('id')), 'zh'), 'enUrl': route(kind, item.get('model', item.get('id')), 'en')})
         detail_count = len(self.search) * 2
+        technical = {}
         for lang in ['zh', 'en']:
             self.download_page(lang)
+            technical[lang] = build_technical_articles(self, lang)
+        self.search.append({'zh': technical['zh']['title'], 'en': technical['en']['title'],
+                            'zhUrl': technical['zh']['article'], 'enUrl': technical['en']['article']})
+        detail_count += 2
         self.search.append({'zh': '资料下载', 'en': 'Datasheet downloads', 'zhUrl': '/downloads/', 'enUrl': '/en/downloads/'})
         (self.target / 'detail-search-data.js').write_text('window.SITE_SEARCH = ' + json_script(self.search) + ';\n')
         (self.target / 'site-pages-config.js').write_text('window.SITE_PAGES = true;\n')

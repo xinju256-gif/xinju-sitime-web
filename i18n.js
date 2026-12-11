@@ -1,5 +1,6 @@
 (() => {
   const translations = new Map([
+    ["技术文章", "Technical articles"],
     ["查询型号", "Find a model"],
     ["精密计时产品选型", "Precision timing product selection"],
     ["输入型号或关键词", "Enter a model or keyword"],
