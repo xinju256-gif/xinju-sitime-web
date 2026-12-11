@@ -90,6 +90,11 @@
   if (query.get('subject') === 'sample') field('contact-type').value = 'sample';
   if ([...field('contact-type').options].some(option => option.value === query.get('type'))) field('contact-type').value = query.get('type');
   if (query.get('application')) field('contact-needs').value = text('应用咨询：', 'Application inquiry: ') + query.get('application').slice(0, 1000);
+  if (query.get('article')) {
+    const needs = field('contact-needs');
+    const article = text('参考文章：', 'Reference article: ') + query.get('article').slice(0, 300);
+    needs.value = [needs.value.trim(), article].filter(Boolean).join('\n');
+  }
   document.addEventListener('site:languagechange', renderNote);
   renderNote();
 })();
