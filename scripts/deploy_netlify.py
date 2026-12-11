@@ -147,6 +147,16 @@ def verify_public(base, origin):
     return results
 
 
+def verify_cms_files(base, root):
+    paths = {'/admin/': 'admin/index.html', '/admin/config.yml': 'admin/config.yml'}
+    for path, expected in paths.items():
+        with urllib.request.urlopen(base.rstrip('/') + path, timeout=30) as response:
+            raw = response.read()
+            if response.status != 200 or raw != (root / expected).read_bytes():
+                raise ValueError('Published CMS content mismatch: ' + path)
+    return paths
+
+
 def main():
     root = ROOT / 'dist'
     site = os.environ['NETLIFY_SITE_ID'].strip()
@@ -250,8 +260,22 @@ def main():
     for path in verified:
         summary('  - `' + path + '` — OK')
     summary('- Verified public URL: [' + public_url + '](' + public_url + ')')
+    checked_admin = verify_cms_files(public_url, root)
+    notice('Decap CMS files verified at ' + public_url + '/admin/')
+    for path in checked_admin:
+        summary('  - `' + path + '` — OK')
+    try:
+        with urllib.request.urlopen(public_url.rstrip('/') + '/.netlify/identity/settings', timeout=15) as response:
+            settings = json.load(response)
+            if not isinstance(settings, dict) or 'disable_signup' not in settings:
+                raise ValueError('Unexpected Identity settings response')
+        notice('Netlify Identity settings endpoint is available.')
+    except (OSError, ValueError) as error:
+        label = ('HTTP ' + str(error.code)) if isinstance(error, urllib.error.HTTPError) else type(error).__name__
+        print('::warning::Decap CMS files are published, but Netlify Identity settings could not be verified (' + label + ').')
     try:
         verify_public(origin, origin)
+        verify_cms_files(origin, root)
         summary('- Custom domain verified: [' + origin + '](' + origin + ')')
         notice('Custom domain verified: ' + origin)
     except Exception as error:
