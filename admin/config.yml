@@ -1,23 +1,76 @@
 backend:
   name: git-gateway
-  branch: main
+  branch: automation/sitime-news-review
 
+locale: zh_Hans
 publish_mode: editorial_workflow
 
-media_folder: "assets/uploads"
-public_folder: "/assets/uploads"
+media_folder: assets/uploads
+public_folder: /assets/uploads
 
 collections:
-  - name: "news"
-    label: "新闻文章"
-    folder: "content/news"
+  - name: news
+    label: 新闻审核
+    folder: data/news-review
+    format: json
+    extension: json
     create: true
-    slug: "{{year}}-{{month}}-{{day}}-{{slug}}"
+    delete: false
+    identifier_field: id
+    slug: "{{slug}}"
+    summary: "{{title.en}} · {{date}} · {{status}}"
     editor:
       preview: false
     fields:
-      - {label: "标题", name: "title", widget: "string"}
-      - {label: "发布日期", name: "date", widget: "datetime"}
-      - {label: "摘要", name: "description", widget: "text"}
-      - {label: "封面图", name: "cover", widget: "image", required: false}
-      - {label: "正文", name: "body", widget: "markdown"}
+      - label: 新闻 ID
+        name: id
+        widget: string
+        hint: 已有新闻请保留 ID。新建时填写唯一的英文小写标识，用于生成页面地址。
+        pattern: ['^[a-z0-9]+(?:-[a-z0-9]+)*$', '使用英文小写字母、数字和连字符。']
+      - label: 网站审核结果
+        name: status
+        widget: select
+        default: pending
+        hint: 审核通过后填写审核人。拒绝的条目保留，以免重复采集。
+        options:
+          - {label: 待审核, value: pending}
+          - {label: 已批准, value: approved}
+          - {label: 已拒绝, value: rejected}
+      - label: 类型
+        name: type
+        widget: select
+        options:
+          - {label: 原厂博客, value: blog}
+          - {label: 新闻稿, value: release}
+      - label: 原厂链接
+        name: source
+        widget: string
+        pattern: ['^https://www[.]sitime[.]com/company/newsroom/(blog|press-release)/[^/?#]+$', '填写 SiTime 原厂文章地址，去掉查询参数和末尾斜线。']
+      - {label: 发布日期, name: date, widget: datetime, date_format: YYYY-MM-DD, time_format: false, format: YYYY-MM-DD}
+      - label: 标题
+        name: title
+        widget: object
+        fields:
+          - {label: 中文, name: zh, widget: string, required: false}
+          - {label: 英文, name: en, widget: string}
+      - label: 原创摘要
+        name: summary
+        widget: object
+        required: false
+        fields:
+          - {label: 中文, name: zh, widget: text, required: false}
+          - {label: 英文, name: en, widget: text, required: false}
+      - label: 上传封面图
+        name: image
+        widget: image
+        required: false
+        choose_url: false
+        hint: 支持 JPG、PNG、WebP 和 GIF。上传封面优先于原厂图片；两者都可留空。
+      - {label: 原厂图地址, name: imageSource, widget: string, required: false}
+      - label: 相关型号
+        name: models
+        widget: list
+        required: false
+        field: {label: 型号, name: model, widget: string}
+      - {label: 审核人, name: reviewedBy, widget: string, required: false}
+      - {label: 采集时间, name: collectedAt, widget: hidden, required: false}
