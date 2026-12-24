@@ -74,3 +74,37 @@ document.addEventListener('click', (event) => {
   if (!floatingPanel.hidden && !event.target.closest('.floating-contact')) setContactPanel(false);
 });
 
+
+const track = document.querySelector('.timing-track');
+if (track) {
+  const slides = [...track.children];
+  const dots = [...document.querySelectorAll('.timing-controls button:not(.timing-arrow)')];
+  const [prev, next] = document.querySelectorAll('.timing-arrow');
+  const current = () => Math.round(track.scrollLeft / track.clientWidth);
+  function show(index) {
+    const target = (index + slides.length) % slides.length;
+    track.scrollTo({
+      left: target * track.clientWidth,
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+    });
+  }
+  dots.forEach((dot, i) => dot.addEventListener('click', () => show(i)));
+  prev.addEventListener('click', () => show(current() - 1));
+  next.addEventListener('click', () => show(current() + 1));
+  track.parentElement.addEventListener('keydown', event => {
+    if (event.target.closest('.hero-model-search')) return;
+    if (['ArrowLeft', 'ArrowRight'].includes(event.key)) {
+      event.preventDefault();
+      show(current() + (event.key === 'ArrowLeft' ? -1 : 1));
+    }
+  });
+  function syncSlides() {
+    const active = current();
+    slides.forEach((slide, i) => {
+      slide.inert = active !== i;
+      dots[i].setAttribute('aria-current', String(active === i));
+    });
+  }
+  track.addEventListener('scroll', syncSlides);
+  syncSlides();
+}
